@@ -1,5 +1,5 @@
 import { baseApi } from '../../app/api';
-import type { ListingDetailDTO, ListingsQuery, ListingsResponse, StateMaloi } from '../../types';
+import type { FollowedListingDTO, ListingDetailDTO, ListingsQuery, ListingsResponse, StateMaloi } from '../../types';
 
 interface MutationResult {
   success: boolean;
@@ -16,8 +16,14 @@ export const listingsApi = baseApi.injectEndpoints({
       query: (params) => ({ url: 'listings', params }),
       providesTags: ['Listings'],
     }),
+    getFollowedListings: builder.query<FollowedListingDTO[], void>({
+      query: () => ({ url: 'listings/followed' }),
+      providesTags: ['Listings'],
+    }),
     getListingById: builder.query<ListingDetailDTO, number>({
       query: (id) => ({ url: `listings/${id}` }),
+      // Refetch after state/note mutations so a reopened modal isn't stale.
+      providesTags: ['Listings'],
     }),
     updateState: builder.mutation<
       MutationResult,
@@ -51,6 +57,7 @@ export const listingsApi = baseApi.injectEndpoints({
 
 export const {
   useGetListingsQuery,
+  useGetFollowedListingsQuery,
   useGetListingByIdQuery,
   useUpdateStateMutation,
   useUpdateDescriptionMutation,

@@ -58,6 +58,7 @@ export default function Header() {
   const navItems = [
     { to: '/tabella', label: 'Tabella' },
     { to: '/mappa', label: 'Mappa' },
+    { to: '/buono-plus', label: '★ Buono++' },
     { to: '/statistiche', label: 'Statistiche' },
   ];
 

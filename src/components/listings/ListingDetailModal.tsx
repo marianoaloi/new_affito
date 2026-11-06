@@ -10,6 +10,10 @@ import { recordStateUpdate, recordDescriptionUpdate } from '../../features/decis
 import { addToast } from '../../features/ui/uiSlice';
 import { NO_CHOICE_STATE, type ListingDetailDTO, type StateMaloi } from '../../types';
 import PhotoGridModal from './PhotoGridModal';
+import MiniMap from './MiniMap';
+import { NoLocation } from './MiniMap.styled';
+import AdvertiserContacts from './AdvertiserContacts';
+import { contactLines } from '../../utils/advertiser';
 import { googleMapsSearchUrl, googleMapsDirectionsUrl } from '../../utils/gmaps';
 import {
   Overlay,
@@ -336,6 +340,29 @@ export default function ListingDetailModal({ listingId, onClose }: Props) {
                   {savingDesc ? 'Salvataggio…' : 'Salva nota'}
                 </button>
               </SaveRow>
+
+              {/* ── Contatti ── */}
+              {contactLines(data.advertiser).length > 0 && (
+                <>
+                  <Divider />
+                  <SectionTitle>Contatti</SectionTitle>
+                  <AdvertiserContacts advertiser={data.advertiser} />
+                </>
+              )}
+
+              {/* ── Mini mappa ── */}
+              <Divider />
+              <SectionTitle>Posizione sulla mappa</SectionTitle>
+              {data.latitude != null && data.longitude != null ? (
+                <MiniMap
+                  latitude={data.latitude}
+                  longitude={data.longitude}
+                  followed={followed}
+                  stateMaloi={stateMaloi}
+                />
+              ) : (
+                <NoLocation>Posizione non disponibile</NoLocation>
+              )}
             </>
           )}
         </Body>

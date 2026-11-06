@@ -53,6 +53,34 @@ export interface ListingDetailDTO extends ListingDTO {
   createdAt?: number;
   updatedAt?: number;
   elevation?: number;
+  /** Agency / agent / private seller contacts. */
+  advertiser?: AdvertiserDTO;
+}
+
+export interface AdvertiserPhone {
+  type: string;
+  value: string;
+}
+
+export interface AdvertiserContact {
+  name?: string;
+  label?: string;
+  phones: AdvertiserPhone[];
+}
+
+export interface AdvertiserDTO {
+  /** 'agency' when an agency block exists (incl. constructors); 'private' for a "privato" seller. */
+  kind: 'agency' | 'private' | 'unknown';
+  agency?: AdvertiserContact & { url?: string };
+  agent?: AdvertiserContact;
+}
+
+/** A buono++ (followed) listing with its advertiser contacts — GET /listings/followed. */
+export interface FollowedListingDTO extends ListingDTO {
+  advertiser: AdvertiserDTO;
+  /** Immobiliare publish / last-update dates (unix seconds). */
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface ListingDTO {

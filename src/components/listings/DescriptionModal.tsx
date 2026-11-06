@@ -66,7 +66,8 @@ export default function DescriptionModal({
           disabled={isLoading}
         />
         <ModalActions>
-          <button className="btn btn-secondary" onClick={handleClose} disabled={isLoading}>
+          {/* Annulla is an explicit discard: close without saving and without asking. */}
+          <button className="btn btn-secondary" onClick={onClose} disabled={isLoading}>
             Annulla
           </button>
           <button className="btn btn-primary" onClick={() => void handleSave()} disabled={isLoading}>

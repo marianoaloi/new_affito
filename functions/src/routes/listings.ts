@@ -2,7 +2,8 @@ import { Router, Response } from 'express';
 import { Filter, Document } from 'mongodb';
 import { getDb } from '../db/mongo';
 import { AuthRequest, requireAdmin } from '../middleware/auth';
-import { ListingDTO, ListingDetailDTO, ListingPhoto, ListingsResponse, StateMaloi } from '../types/index';
+import { FollowedListingDTO, ListingDTO, ListingDetailDTO, ListingPhoto, ListingsResponse, StateMaloi } from '../types/index';
+import { fetchAdvertisers } from '../utils/advertiser';
 
 const router = Router();
 
@@ -146,6 +147,30 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   }
 });
 
+// GET /followed — buono++ listings (current ones, from the view) with advertiser contacts.
+// Must be registered before /:id.
+router.get('/followed', async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const db = await getDb();
+    const docs = await db
+      .collection(READ_COLLECTION)
+      .find({ followed: true })
+      .project({ ...PROJECTION, 'realEstatePage.createdAt': 1, 'realEstatePage.updatedAt': 1 })
+      .sort({ mLastUpdate: -1 })
+      .toArray();
+    const advertisers = await fetchAdvertisers(db, docs.map((d) => Number(d._id)));
+    const data: FollowedListingDTO[] = docs.map((d) => ({
+      ...toDTO(d),
+      createdAt: d.realEstatePage?.createdAt,
+      updatedAt: d.realEstatePage?.updatedAt,
+      advertiser: advertisers.get(Number(d._id)) ?? { kind: 'unknown' },
+    }));
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch followed listings' });
+  }
+});
+
 // GET /:id — full listing detail with all photos
 router.get('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -273,6 +298,12 @@ router.get('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       createdAt: doc.realEstatePage?.createdAt,
       updatedAt: doc.realEstatePage?.updatedAt,
     };
+
+    try {
+      detail.advertiser = (await fetchAdvertisers(db, [id])).get(id);
+    } catch {
+      // advertiser is optional; the detail must still return
+    }
 
     res.json(detail);
   } catch (err) {
