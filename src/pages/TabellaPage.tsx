@@ -415,9 +415,18 @@ export default function TabellaPage() {
   }, [data?.data, idTerm, updFrom, updTo, updById]);
 
   // With an id filter the server total is meaningless; report the visible rows.
+  const listingsCount = idTerm !== '' ? rows.length : data?.total ?? 0;
   useEffect(() => {
-    dispatch(setListingsCount(idTerm !== '' ? rows.length : data?.total ?? 0));
-  }, [data?.total, idTerm, rows.length, dispatch]);
+    dispatch(setListingsCount(listingsCount));
+  }, [listingsCount, dispatch]);
+
+  // When rows leave the result set (e.g. after a state change) the current page
+  // can end up past the last one: jump back to the last page that still has rows.
+  useEffect(() => {
+    if (data && data.pages > 0 && page > data.pages) {
+      dispatch(setPage(data.pages));
+    }
+  }, [data, page, dispatch]);
 
   // Sidebar refresh button: re-run the listings query, skipping the cache.
   // The first run is the mount itself, which useGetListingsQuery already covers.
@@ -551,7 +560,7 @@ export default function TabellaPage() {
         renderCards()
       )}
 
-      {!isError && totalPages > 1 && (
+      {!isError && listingsCount > 0 && (
         <Pagination>
           <button
             className="btn btn-secondary"
