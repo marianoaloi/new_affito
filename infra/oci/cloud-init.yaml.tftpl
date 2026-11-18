@@ -1,0 +1,105 @@
+#cloud-config
+# Rendered by Terraform (compute.tf). Only applied when the instance is first created.
+package_update: true
+package_upgrade: true
+packages:
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - rsync
+  - curl
+  - ca-certificates
+
+write_files:
+  - path: /etc/nginx/sites-available/affito
+    permissions: "0644"
+    content: |
+      server {
+          listen 80 default_server;
+          listen [::]:80 default_server;
+          server_name ${server_name};
+
+          root /var/www/affito;
+          index index.html;
+          client_max_body_size 5m;
+
+          gzip on;
+          gzip_types text/css application/javascript application/json image/svg+xml;
+
+          # Express API: same routes as the Firebase Function, prefixed with /api
+          location /api/ {
+              proxy_pass http://127.0.0.1:${api_port}/;
+              proxy_http_version 1.1;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_read_timeout 60s;
+          }
+
+          # Hashed Vite build assets
+          location /assets/ {
+              add_header Cache-Control "public, max-age=31536000, immutable";
+              try_files $uri =404;
+          }
+
+          # SPA fallback (same as the Firebase Hosting rewrite)
+          location / {
+              add_header Cache-Control "no-cache";
+              try_files $uri $uri/ /index.html;
+          }
+      }
+
+  - path: /etc/systemd/system/affito-api.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=new_affito Express API
+      After=network-online.target
+      Wants=network-online.target
+      ConditionPathExists=/opt/affito/api/lib/server.js
+
+      [Service]
+      Type=simple
+      User=affito
+      Group=affito
+      WorkingDirectory=/opt/affito/api
+      # api.env: functions/.env uploaded by scripts/deploy-oci.sh --secrets
+      # oci.env: VM-specific values, loaded last so they win
+      EnvironmentFile=-/etc/affito/api.env
+      EnvironmentFile=/etc/affito/oci.env
+      ExecStart=/usr/bin/node lib/server.js
+      Restart=on-failure
+      RestartSec=5
+      NoNewPrivileges=true
+      PrivateTmp=true
+      ProtectSystem=strict
+      ProtectHome=true
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/affito/oci.env
+    permissions: "0644"
+    content: |
+      NODE_ENV=production
+      HOST=127.0.0.1
+      PORT=${api_port}
+      GOOGLE_CLOUD_PROJECT=${firebase_project_id}
+      MONGODB_CERT_PATH=/etc/affito/mongo-cert.pem
+
+  - path: /var/www/affito/index.html
+    permissions: "0644"
+    content: |
+      <!doctype html><html><head><meta charset="utf-8"><title>new_affito</title></head>
+      <body><p>OCI environment ready. Run scripts/deploy-oci.sh to publish the app.</p></body></html>
+
+runcmd:
+  - [bash, -c, "id affito >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /opt/affito --shell /usr/sbin/nologin affito"]
+  - [bash, -c, "mkdir -p /opt/affito/api && chown root:affito /etc/affito && chmod 750 /etc/affito"]
+  - [bash, -c, "curl -fsSL https://deb.nodesource.com/setup_${node_major}.x -o /tmp/nodesource_setup.sh && bash /tmp/nodesource_setup.sh && apt-get install -y nodejs"]
+  # OCI Ubuntu images ship iptables rules that reject everything except SSH
+  - [bash, -c, "iptables -C INPUT -p tcp -m conntrack --ctstate NEW -m multiport --dports 80,443 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp -m conntrack --ctstate NEW -m multiport --dports 80,443 -j ACCEPT; netfilter-persistent save"]
+  - [bash, -c, "rm -f /etc/nginx/sites-enabled/default && ln -sf /etc/nginx/sites-available/affito /etc/nginx/sites-enabled/affito && nginx -t && systemctl reload nginx"]
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, affito-api.service]

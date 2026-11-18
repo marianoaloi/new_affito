@@ -83,3 +83,10 @@ functions/**.pem
 agentdb.rvf
 ruvector.db
 agentdb.rvf.lock
+
+# OCI environment (infra/oci)
+dist-oci/**
+infra/oci/.terraform/
+infra/oci/*.tfstate
+infra/oci/*.tfstate.*
+infra/oci/terraform.tfvars
