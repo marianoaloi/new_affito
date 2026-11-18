@@ -1,7 +1,8 @@
 const TRIESTE_POINT =
   'Train+station+Trieste+Centrale,+Piazza+della+Libert%C3%A0,+11,+34132+Trieste+TS';
 const UDINE_POINT = 'V.le+Europa+Unita,+33100+Udine+UD';
-const PADOVA_POINT = 'Stazione+di+Padova,+Piazzale+della+Stazione,+35131+Padova+PD';
+// const PADOVA_POINT = 'Stazione+di+Padova,+Piazzale+della+Stazione,+35131+Padova+PD';
+const PADOVA_POINT = "Tinexta Cyber SpA, Viale della Regione Veneto, 18, 35127 Padova PD";
 
 export function googleMapsSearchUrl(latitude: number, longitude: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
