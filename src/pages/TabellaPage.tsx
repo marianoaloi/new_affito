@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import {
   setPage,
@@ -9,19 +9,26 @@ import {
   toggleSelectId,
 } from '../features/listings/listingsSlice';
 import { selectSharedFilters } from '../features/shared/filtersSlice';
+import { selectAllListings } from '../features/map/mapSlice';
 import { selectIsAdmin } from '../features/auth/authSlice';
 import {
   useGetListingsQuery,
   useUpdateStateMutation,
 } from '../features/listings/listingsApi';
 import { recordStateUpdate, selectDecision } from '../features/decisions/decisionsSlice';
-import { addToast, setListingsCount } from '../features/ui/uiSlice';
+import {
+  addToast,
+  setListingsCount,
+  refreshDone,
+  selectRefreshNonce,
+} from '../features/ui/uiSlice';
 import BulkActionBar from '../components/listings/BulkActionBar';
 import DescriptionModal from '../components/listings/DescriptionModal';
 import ListingDetailModal from '../components/listings/ListingDetailModal';
 import PhotoGridModal from '../components/listings/PhotoGridModal';
 import StateBadge from '../components/listings/StateBadge';
 import type { ListingDTO, ListingsQuery, StateMaloi } from '../types';
+import { getAccessibilityIcon } from '../utils/accessibility';
 import {
   PageContent,
   PageHeader,
@@ -64,6 +71,8 @@ import {
   EmptyState,
   Pagination,
   SkeletonCard,
+  BtnBlue,
+  FollowedBadge,
 } from './TabellaPage.styled';
 
 type CardStyle = 'classic' | 'horiz' | 'compact';
@@ -98,7 +107,7 @@ function dealLabel(listing: ListingDTO): string {
 
 function specsText(listing: ListingDTO): string {
   const parts: string[] = [];
-  if (listing.surfaceValue) parts.push(`${listing.surfaceValue}m²`);
+  if (listing.surfaceValue) parts.push(`${listing.surfaceValue}`);
   if (listing.floor?.value) parts.push(listing.floor.value);
   if (listing.energyClass) parts.push(listing.energyClass);
   return parts.length ? parts.join(' · ') : '—';
@@ -114,14 +123,8 @@ function perM2(listing: ListingDTO): string | null {
 function chips(listing: ListingDTO): string[] {
   const out: string[] = [];
   if (listing.elevator) out.push('Ascensore');
-  if (listing.floor?.abbreviation === 'T') out.push('Piano terra');
+  if (listing.floor?.abbreviation?.includes('T')) out.push('Piano terra');
   return out;
-}
-
-function accessibilityChip(listing: ListingDTO): { icon: string; label: string } {
-  if (listing.accessibility === 1) return { icon: '♿', label: 'Accessibile' };
-  if (listing.accessibility === 0) return { icon: '❌', label: 'Non accessibile' };
-  return { icon: '🟡', label: 'Senza info' };
 }
 
 interface CardControlsProps {
@@ -138,13 +141,14 @@ function useCardControls({ listing, onEditDescription, onOpenDetail }: Omit<Card
   const [updateState, { isLoading }] = useUpdateStateMutation();
 
   const stateMaloi = decision?.stateMaloi ?? listing.stateMaloi;
+  const followed = decision?.followed ?? listing.followed ?? false;
   const description = decision?.description ?? listing.description ?? '';
   const checked = selectedIds.includes(listing.id);
 
-  const setState = async (next: StateMaloi) => {
-    dispatch(recordStateUpdate({ id: listing.id, stateMaloi: next }));
+  const setState = async (next: StateMaloi, followedNext = false) => {
+    dispatch(recordStateUpdate({ id: listing.id, stateMaloi: next, followed: followedNext }));
     try {
-      await updateState({ id: listing.id, stateMaloi: next }).unwrap();
+      await updateState({ id: listing.id, stateMaloi: next, followed: followedNext }).unwrap();
       dispatch(addToast({ message: 'Stato aggiornato', type: 'success' }));
     } catch {
       dispatch(addToast({ message: 'Errore aggiornamento stato', type: 'error' }));
@@ -155,7 +159,7 @@ function useCardControls({ listing, onEditDescription, onOpenDetail }: Omit<Card
   const edit = () => onEditDescription(listing.id, description);
   const openDetail = () => onOpenDetail(listing);
 
-  return { stateMaloi, checked, isLoading, setState, toggle, edit, openDetail };
+  return { stateMaloi, followed, checked, isLoading, setState, toggle, edit, openDetail };
 }
 
 function CardActionButtons({
@@ -164,7 +168,7 @@ function CardActionButtons({
   edit,
 }: {
   isLoading: boolean;
-  setState: (s: StateMaloi) => void;
+  setState: (s: StateMaloi, followed?: boolean) => void;
   edit: () => void;
 }) {
   const isAdmin = useAppSelector(selectIsAdmin);
@@ -181,6 +185,9 @@ function CardActionButtons({
           <button className="btn-sm btn-yellow" disabled={isLoading} onClick={() => setState(2)} title="Così così">
             ~
           </button>
+          <BtnBlue disabled={isLoading} onClick={() => setState(1, true)} title="Buono++ (seguito)">
+            ★
+          </BtnBlue>
         </>
       )}
       <button className="btn-sm btn-secondary" onClick={edit} title="Modifica descrizione">
@@ -191,17 +198,17 @@ function CardActionButtons({
 }
 
 function ClassicListingCard({ listing, onEditDescription, onOpenDetail, onOpenPhotos }: CardControlsProps) {
-  const { stateMaloi, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
+  const { stateMaloi, followed, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
     listing,
     onEditDescription,
     onOpenDetail,
   });
   const sale = isSale(listing);
   const tags = chips(listing);
-  const accessibility = accessibilityChip(listing);
+  const accessibility = getAccessibilityIcon(listing);
 
   return (
-    <ClassicCard>
+    <ClassicCard $followed={followed}>
       <CardImg
         $url={listing.photo?.urls.small}
         onClick={listing.photo ? () => onOpenPhotos(listing) : undefined}
@@ -233,6 +240,7 @@ function ClassicListingCard({ listing, onEditDescription, onOpenDetail, onOpenPh
         </ChipRow>
         <ChipRow>
           <StateBadge state={stateMaloi} />
+          {followed && <FollowedBadge>★ buono++</FollowedBadge>}
           <label>
             <SelectCheck
               type="checkbox"
@@ -242,24 +250,24 @@ function ClassicListingCard({ listing, onEditDescription, onOpenDetail, onOpenPh
             />
           </label>
         </ChipRow>
-        <CardActionButtons isLoading={isLoading} setState={(s) => void setState(s)} edit={edit} />
+        <CardActionButtons isLoading={isLoading} setState={(s, f) => void setState(s, f)} edit={edit} />
       </CardBody>
     </ClassicCard>
   );
 }
 
 function HorizListingCard({ listing, onEditDescription, onOpenDetail, onOpenPhotos }: CardControlsProps) {
-  const { stateMaloi, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
+  const { stateMaloi, followed, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
     listing,
     onEditDescription,
     onOpenDetail,
   });
   const sale = isSale(listing);
   const m2 = perM2(listing);
-  const accessibility = accessibilityChip(listing);
+  const accessibility = getAccessibilityIcon(listing);
 
   return (
-    <HorizCard>
+    <HorizCard $followed={followed}>
       <HorizImg
         $url={listing.photo?.urls.small}
         onClick={listing.photo ? () => onOpenPhotos(listing) : undefined}
@@ -291,6 +299,7 @@ function HorizListingCard({ listing, onEditDescription, onOpenDetail, onOpenPhot
         </ChipRow>
         <ChipRow>
           <StateBadge state={stateMaloi} />
+          {followed && <FollowedBadge>★ buono++</FollowedBadge>}
           <label>
             <SelectCheck
               type="checkbox"
@@ -300,24 +309,24 @@ function HorizListingCard({ listing, onEditDescription, onOpenDetail, onOpenPhot
             />
           </label>
         </ChipRow>
-        <CardActionButtons isLoading={isLoading} setState={(s) => void setState(s)} edit={edit} />
+        <CardActionButtons isLoading={isLoading} setState={(s, f) => void setState(s, f)} edit={edit} />
       </HorizBody>
     </HorizCard>
   );
 }
 
 function CompactListingRow({ listing, onEditDescription, onOpenDetail }: CardControlsProps) {
-  const { stateMaloi, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
+  const { stateMaloi, followed, checked, isLoading, setState, toggle, edit, openDetail } = useCardControls({
     listing,
     onEditDescription,
     onOpenDetail,
   });
   const sale = isSale(listing);
-  const accessibility = accessibilityChip(listing);
+  const accessibility = getAccessibilityIcon(listing);
 
   return (
     <CompactRow>
-      <AccentBar $sale={sale} />
+      <AccentBar $sale={sale} $followed={followed} />
       <SelectCheck
         type="checkbox"
         checked={checked}
@@ -337,7 +346,8 @@ function CompactListingRow({ listing, onEditDescription, onOpenDetail }: CardCon
       <CompactSpecs>{specsText(listing)}</CompactSpecs>
       <Chip>{accessibility.icon} {accessibility.label}</Chip>
       <StateBadge state={stateMaloi} />
-      <CardActionButtons isLoading={isLoading} setState={(s) => void setState(s)} edit={edit} />
+      {followed && <FollowedBadge>★ buono++</FollowedBadge>}
+      <CardActionButtons isLoading={isLoading} setState={(s, f) => void setState(s, f)} edit={edit} />
       <a
         href={`https://www.immobiliare.it/annunci/${listing.id}`}
         target="_blank"
@@ -378,11 +388,57 @@ export default function TabellaPage() {
 
   const { data, isLoading, isFetching, isError, refetch } = useGetListingsQuery(query);
 
-  useEffect(() => {
-    dispatch(setListingsCount(data?.total ?? 0));
-  }, [data?.total, dispatch]);
+  // id + updatedAt range: redux-only filtering, applied to the page already
+  // fetched (no new backend query). The tabella DTO has no updatedAt,
+  // so rows are matched by id against the map listings already in the store.
+  // Rows whose updatedAt is unknown stay visible.
+  const mapListings = useAppSelector(selectAllListings);
+  const updById = useMemo(() => {
+    const byId = new Map<number, number>();
+    for (const l of mapListings) byId.set(l.id, l.updatedAt);
+    return byId;
+  }, [mapListings]);
 
-  const rows = data?.data ?? [];
+  const { updFrom, updTo } = sharedFilters;
+  const idTerm = sharedFilters.id.trim();
+  const rows = useMemo(() => {
+    const all = data?.data ?? [];
+    if (idTerm === '' && updFrom <= 0 && updTo <= 0) return all;
+    return all.filter((r) => {
+      if (idTerm !== '' && !String(r.id).includes(idTerm)) return false;
+      const upd = updById.get(r.id);
+      if (upd == null) return true;
+      if (updFrom > 0 && upd < updFrom) return false;
+      if (updTo > 0 && upd > updTo) return false;
+      return true;
+    });
+  }, [data?.data, idTerm, updFrom, updTo, updById]);
+
+  // With an id filter the server total is meaningless; report the visible rows.
+  const listingsCount = idTerm !== '' ? rows.length : data?.total ?? 0;
+  useEffect(() => {
+    dispatch(setListingsCount(listingsCount));
+  }, [listingsCount, dispatch]);
+
+  // When rows leave the result set (e.g. after a state change) the current page
+  // can end up past the last one: jump back to the last page that still has rows.
+  useEffect(() => {
+    if (data && data.pages > 0 && page > data.pages) {
+      dispatch(setPage(data.pages));
+    }
+  }, [data, page, dispatch]);
+
+  // Sidebar refresh button: re-run the listings query, skipping the cache.
+  // The first run is the mount itself, which useGetListingsQuery already covers.
+  const refreshNonce = useAppSelector(selectRefreshNonce);
+  const skipFirstRefresh = useRef(true);
+  useEffect(() => {
+    if (skipFirstRefresh.current) {
+      skipFirstRefresh.current = false;
+      return;
+    }
+    void refetch().finally(() => dispatch(refreshDone()));
+  }, [refreshNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalPages = data?.pages ?? 1;
   const currentPage = data?.page ?? page;
 
@@ -504,7 +560,7 @@ export default function TabellaPage() {
         renderCards()
       )}
 
-      {!isError && totalPages > 1 && (
+      {!isError && listingsCount > 0 && (
         <Pagination>
           <button
             className="btn btn-secondary"

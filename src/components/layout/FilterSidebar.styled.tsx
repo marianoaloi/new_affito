@@ -1,4 +1,5 @@
 import styled from '@emotion/styled';
+import { keyframes } from '@emotion/react';
 
 /** Single source of truth for the mobile breakpoint (px). */
 export const MOBILE_BP = 768;
@@ -146,6 +147,104 @@ export const CheckboxLabel = styled.label`
   cursor: pointer;
 `;
 
+export const BuonoPlusLabel = styled(CheckboxLabel)`
+  margin-top: 8px;
+`;
+
+export const BuonoPlusStar = styled.span`
+  color: #3182ce;
+  font-size: 15px;
+  line-height: 1;
+`;
+
+/* Double-handle range slider: two overlapping native ranges on one track */
+export const RangeWrap = styled.div`
+  position: relative;
+  height: 24px;
+`;
+
+export const RangeTrack = styled.div`
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border, #e7e7e2);
+`;
+
+export const RangeFill = styled.div<{ $left: number; $right: number }>`
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 4px;
+  border-radius: 2px;
+  background: #28528c;
+  left: ${({ $left }) => $left}%;
+  right: ${({ $right }) => $right}%;
+`;
+
+export const RangeInput = styled.input`
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  pointer-events: none;
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #28528c;
+    cursor: pointer;
+  }
+
+  &::-moz-range-thumb {
+    pointer-events: auto;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #28528c;
+    cursor: pointer;
+  }
+`;
+
+export const RangeLabels = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+`;
+
+export const DateInput = styled.input`
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border, #e7e7e2);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  color: var(--text, #181b22);
+  background: #fff;
+
+  &:focus {
+    outline: none;
+    border-color: #28528c;
+  }
+`;
+
+export const IdInput = styled(DateInput)`
+  width: 100%;
+`;
+
 export const ResultsFooter = styled.div`
   margin-top: auto;
   padding-top: 16px;
@@ -159,4 +258,56 @@ export const ResultsCount = styled.span`
   color: var(--text);
   font-weight: 500;
   font-size: 16px;
+`;
+
+export const ResultsRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+`;
+
+const spin = keyframes`
+  to {
+    transform: rotate(360deg);
+  }
+`;
+
+export const RefreshButton = styled.button<{ $spinning: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: #fff;
+  color: #28528c;
+  cursor: pointer;
+  padding: 0;
+
+  &:hover:not(:disabled) {
+    background: #f1f2ee;
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #28528c;
+    outline-offset: 2px;
+  }
+
+  svg {
+    animation: ${({ $spinning }) => ($spinning ? `${spin} 0.8s linear infinite` : 'none')};
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg {
+      animation: none;
+    }
+  }
 `;

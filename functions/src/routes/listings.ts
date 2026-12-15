@@ -2,7 +2,8 @@ import { Router, Response } from 'express';
 import { Filter, Document } from 'mongodb';
 import { getDb } from '../db/mongo';
 import { AuthRequest, requireAdmin } from '../middleware/auth';
-import { ListingDTO, ListingDetailDTO, ListingPhoto, ListingsResponse, StateMaloi } from '../types/index';
+import { FollowedListingDTO, ListingDTO, ListingDetailDTO, ListingPhoto, ListingsResponse, StateMaloi } from '../types/index';
+import { fetchAdvertisers } from '../utils/advertiser';
 
 const router = Router();
 
@@ -15,7 +16,9 @@ const PROJECTION = {
   type: 1,
   description: 1,
   stateMaloi: 1,
+  followed: 1,
   mLastUpdate: 1,
+  elevation: 1,
   'feature.province': 1,
   'feature.type': 1,
   'feature.featureList.elevator': 1,
@@ -49,12 +52,14 @@ function toDTO(doc: Document): ListingDTO {
     province: doc.feature?.province ?? '',
     type: mapType(doc.feature?.type ?? doc.type ?? ''),
     stateMaloi: doc.stateMaloi,
+    followed: doc.followed === true,
     description: doc.description,
     mLastUpdate: doc.mLastUpdate,
     floor: doc.properties?.floor
       ? { abbreviation: doc.properties.floor.abbreviation ?? null, value: doc.properties.floor.value }
       : undefined,
     elevator: doc.properties?.elevator,
+    elevation:doc?.elevation,
     featureElevator: doc.feature?.featureList?.elevator,
     accessibility: doc.feature?.primaryFeatures?.Accesso_per_disabili ?? null,
     photo: doc.properties?.photo,
@@ -142,6 +147,30 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
   }
 });
 
+// GET /followed — buono++ listings (current ones, from the view) with advertiser contacts.
+// Must be registered before /:id.
+router.get('/followed', async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const db = await getDb();
+    const docs = await db
+      .collection(READ_COLLECTION)
+      .find({ followed: true })
+      .project({ ...PROJECTION, 'realEstatePage.createdAt': 1, 'realEstatePage.updatedAt': 1 })
+      .sort({ mLastUpdate: -1 })
+      .toArray();
+    const advertisers = await fetchAdvertisers(db, docs.map((d) => Number(d._id)));
+    const data: FollowedListingDTO[] = docs.map((d) => ({
+      ...toDTO(d),
+      createdAt: d.realEstatePage?.createdAt,
+      updatedAt: d.realEstatePage?.updatedAt,
+      advertiser: advertisers.get(Number(d._id)) ?? { kind: 'unknown' },
+    }));
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch followed listings' });
+  }
+});
+
 // GET /:id — full listing detail with all photos
 router.get('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -156,7 +185,7 @@ router.get('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       { _id: id as unknown as Document['_id'] },
       {
         projection: {
-          _id: 1, type: 1, description: 1, stateMaloi: 1, mLastUpdate: 1,
+          _id: 1, type: 1, description: 1, stateMaloi: 1, followed: 1, mLastUpdate: 1,
           // feature
           'feature.province': 1, 'feature.type': 1,
           'feature.featureList': 1,
@@ -270,6 +299,12 @@ router.get('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       updatedAt: doc.realEstatePage?.updatedAt,
     };
 
+    try {
+      detail.advertiser = (await fetchAdvertisers(db, [id])).get(id);
+    } catch {
+      // advertiser is optional; the detail must still return
+    }
+
     res.json(detail);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch listing' });
@@ -284,9 +319,13 @@ router.patch('/:id/state', requireAdmin, async (req: AuthRequest, res: Response)
       res.status(400).json({ error: 'Invalid id' });
       return;
     }
-    const { stateMaloi } = req.body ?? {};
+    const { stateMaloi, followed } = req.body ?? {};
     if (!isValidState(stateMaloi)) {
       res.status(400).json({ error: 'stateMaloi must be 0, 1, or 2' });
+      return;
+    }
+    if (followed === true && stateMaloi !== 1) {
+      res.status(400).json({ error: 'followed requires stateMaloi 1' });
       return;
     }
 
@@ -296,6 +335,7 @@ router.patch('/:id/state', requireAdmin, async (req: AuthRequest, res: Response)
       {
         $set: {
           stateMaloi,
+          followed: followed === true,
           mLastUpdate: Date.now() / 1000,
           userUpdate: req.user?.email,
         },
@@ -362,6 +402,7 @@ router.post('/bulk-state', requireAdmin, async (req: AuthRequest, res: Response)
       {
         $set: {
           stateMaloi,
+          followed: false,
           mLastUpdate: Date.now() / 1000,
           userUpdate: req.user?.email,
         },

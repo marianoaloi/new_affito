@@ -42,6 +42,34 @@ export interface ListingDetailDTO extends ListingDTO {
   hasFiber?: boolean;
   createdAt?: number;
   updatedAt?: number;
+  /** Agency / agent / private seller contacts (read from `affito`, the view drops them). */
+  advertiser?: AdvertiserDTO;
+}
+
+export interface AdvertiserPhone {
+  type: string;
+  value: string;
+}
+
+export interface AdvertiserContact {
+  name?: string;
+  label?: string;
+  phones: AdvertiserPhone[];
+}
+
+export interface AdvertiserDTO {
+  /** 'agency' when an agency block exists (incl. constructors); 'private' for a "privato" seller. */
+  kind: 'agency' | 'private' | 'unknown';
+  agency?: AdvertiserContact & { url?: string };
+  agent?: AdvertiserContact;
+}
+
+/** A buono++ (followed) listing with its advertiser contacts, for the Buono++ page. */
+export interface FollowedListingDTO extends ListingDTO {
+  advertiser: AdvertiserDTO;
+  /** Immobiliare publish / last-update dates (unix seconds). */
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface ListingDTO {
@@ -55,6 +83,7 @@ export interface ListingDTO {
   province: string;
   type: string;
   stateMaloi?: StateMaloi;
+  followed?: boolean;
   description?: string;
   mLastUpdate?: number;
   floor?: { abbreviation?: string | null; value?: string };
@@ -62,6 +91,7 @@ export interface ListingDTO {
   featureElevator?: string;
   accessibility?: number | null;
   photo?: ListingPhoto;
+  elevation?:number;
 }
 
 export interface MapListingPhoto {
@@ -78,6 +108,7 @@ export interface MapListingDTO {
   province: string;
   type: string;
   stateMaloi?: StateMaloi;
+  followed?: boolean;
   description?: string;
   mLastUpdate?: number;
   createdAt: number;

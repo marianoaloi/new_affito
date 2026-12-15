@@ -2,13 +2,14 @@ import { useMap } from 'react-leaflet';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import { selectIsAdmin } from '../../features/auth/authSlice';
 import { useUpdateStateMutation } from '../../features/listings/listingsApi';
-import { recordStateUpdate } from '../../features/decisions/decisionsSlice';
+import { recordStateUpdate, selectDecision } from '../../features/decisions/decisionsSlice';
 import { updateListingStateMaloi } from '../../features/map/mapSlice';
 import { addToast } from '../../features/ui/uiSlice';
 import type { MapListingDTO, StateMaloi } from '../../types';
 import PhotoGallery from './PhotoGallery';
 import { googleMapsSearchUrl, googleMapsDirectionsUrl } from '../../utils/gmaps';
 import { timeAgo, dataImportance } from '../../utils/timeAgo';
+import { getAccessibilityIcon } from '../../utils/accessibility';
 
 // listing timestamps arrive as unix seconds; the util expects Date | string
 const toDate = (unixTs?: number) => (unixTs ? new Date(unixTs * 1000) : undefined);
@@ -17,12 +18,22 @@ interface ListingPopupProps {
   listing: MapListingDTO;
   onClose: () => void;
   onOpenDetail: (id: number) => void;
+  /** Opens the "Note personali" editor; the popup stays open underneath. */
+  onEditDescription: (id: number, description: string) => void;
 }
 
-export default function ListingPopup({ listing, onClose, onOpenDetail }: ListingPopupProps) {
+export default function ListingPopup({
+  listing,
+  onClose,
+  onOpenDetail,
+  onEditDescription,
+}: ListingPopupProps) {
   const dispatch = useAppDispatch();
   const map = useMap();
   const isAdmin = useAppSelector(selectIsAdmin);
+  const decision = useAppSelector(selectDecision(listing.id));
+  // the session's latest edit wins over the value fetched with the map
+  const description = decision?.description ?? listing.description ?? '';
   const [updateState, { isLoading }] = useUpdateStateMutation();
 
   const { latitude, longitude } = listing.location;
@@ -38,11 +49,11 @@ export default function ListingPopup({ listing, onClose, onOpenDetail }: Listing
     );
   }
 
-  async function setState(stateMaloi: StateMaloi) {
+  async function setState(stateMaloi: StateMaloi, followed = false) {
     try {
-      await updateState({ id: listing.id, stateMaloi }).unwrap();
-      dispatch(recordStateUpdate({ id: listing.id, stateMaloi }));
-      dispatch(updateListingStateMaloi({ id: listing.id, stateMaloi }));
+      await updateState({ id: listing.id, stateMaloi, followed }).unwrap();
+      dispatch(recordStateUpdate({ id: listing.id, stateMaloi, followed }));
+      dispatch(updateListingStateMaloi({ id: listing.id, stateMaloi, followed }));
       dispatch(addToast({ message: 'Stato aggiornato', type: 'success' }));
       map.closePopup();
       onClose();
@@ -55,12 +66,16 @@ export default function ListingPopup({ listing, onClose, onOpenDetail }: Listing
     listing.featureElevator ??
     (listing.elevator ? 'Sì' : listing.elevator === false ? 'No' : '—');
 
-  const accessibilita =
-    listing.accessibility === 1 ? '♿' : listing.accessibility === 0 ? '❌' : '🟡';
+  const accessibilita = getAccessibilityIcon(listing).icon;
 
   return (
     <div className="popup-content">
       <h3>
+        {listing.followed === true && (
+          <span title="buono++" style={{ color: '#3182ce' }}>
+            ★{' '}
+          </span>
+        )}
         <a
           href={`https://www.immobiliare.it/annunci/${listing.id}`}
           target="_blank"
@@ -88,7 +103,7 @@ export default function ListingPopup({ listing, onClose, onOpenDetail }: Listing
       </div>
       <div className="popup-field">
         <label>Superficie</label>
-        <span>{listing.surfaceValue ? `${listing.surfaceValue} m²` : '—'}</span>
+        <span>{listing.surfaceValue ? `${listing.surfaceValue}` : '—'}</span>
       </div>
       <div className="popup-field">
         <label>Accessibilità</label>
@@ -121,6 +136,14 @@ export default function ListingPopup({ listing, onClose, onOpenDetail }: Listing
         <button className="btn-sm" title="Dettagli" onClick={() => onOpenDetail(listing.id)}>
           ℹ️
         </button>
+        <button
+          className="btn-sm"
+          title="Note personali"
+          aria-label="Modifica note personali"
+          onClick={() => onEditDescription(listing.id, description)}
+        >
+          ✏️
+        </button>
       </div>
 
       {isAdmin && (
@@ -129,10 +152,19 @@ export default function ListingPopup({ listing, onClose, onOpenDetail }: Listing
             Buono 🟢
           </button>
           <button className="btn-sm" disabled={isLoading} onClick={() => setState(2)}>
-            Così così 🟡
+            Così  🟡
           </button>
           <button className="btn-sm" disabled={isLoading} onClick={() => setState(0)}>
-            Non buono 🔴
+            Non  🔴
+          </button>
+          <button
+            className="btn-sm"
+            disabled={isLoading}
+            title="Buono++ (seguito)"
+            style={{ color: '#3182ce', fontWeight: 600 }}
+            onClick={() => setState(1, true)}
+          >
+            Buo++ ★
           </button>
         </div>
       )}

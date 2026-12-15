@@ -11,13 +11,14 @@ import LandingPage from './pages/LandingPage';
 import TabellaPage from './pages/TabellaPage';
 import MapPage from './pages/MapPage';
 import StatsPage from './pages/StatsPage';
+import BuonoPlusPage from './pages/BuonoPlusPage';
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const listingsCount = useAppSelector(selectListingsCount);
   const mapListings = useAppSelector(selectFilteredListings);
   const count = location.pathname === '/mappa' ? mapListings.length : listingsCount;
-  const showSidebar = location.pathname !== '/statistiche';
+  const showSidebar = location.pathname !== '/statistiche' && location.pathname !== '/buono-plus';
   return (
     <div style={{ display: 'flex', flex: 1, overflow: 'hidden', height: 'calc(100vh - 64px)' }}>
       {showSidebar && <FilterSidebar count={count} />}
@@ -52,6 +53,16 @@ export default function App() {
               <ProtectedRoute>
                 <AppShell>
                   <MapPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buono-plus"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <BuonoPlusPage />
                 </AppShell>
               </ProtectedRoute>
             }

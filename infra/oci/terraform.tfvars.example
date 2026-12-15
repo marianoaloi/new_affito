@@ -1,0 +1,15 @@
+# scripts/deploy-oci.ps1 -Provision writes terraform.tfvars (gitignored) on the first run.
+# To write it by hand instead, copy this file to terraform.tfvars and fill it in.
+
+tenancy_ocid     = "ocid1.tenancy.oc1..xxxxxxxx"
+region           = "eu-milan-1"            # must be the tenancy HOME region
+ssh_public_key   = "ssh-ed25519 AAAA... user@host"
+ssh_allowed_cidr = "203.0.113.10/32"       # your public IP
+
+# Optional
+# parent_compartment_ocid   = "ocid1.compartment.oc1..xxxxxxxx"  # default: tenancy root
+# environment_name          = "affito-oci"
+# domain_name               = "oci.example.com"
+# instance_ocpus            = 1
+# instance_memory_gbs       = 6
+# availability_domain_index = 0            # try 1 or 2 on "Out of host capacity"

@@ -1,4 +1,4 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { MapListingDTO } from '../../types';
 
 export type AccessibilityFilter = '' | 'accessible' | 'not_accessible' | 'no_info';
@@ -61,10 +61,13 @@ const mapSlice = createSlice({
     },
     updateListingStateMaloi(
       state,
-      action: PayloadAction<{ id: number; stateMaloi: 0 | 1 | 2 }>
+      action: PayloadAction<{ id: number; stateMaloi: 0 | 1 | 2; followed?: boolean }>
     ) {
       const listing = state.allListings.find((l) => l.id === action.payload.id);
-      if (listing) listing.stateMaloi = action.payload.stateMaloi;
+      if (listing) {
+        listing.stateMaloi = action.payload.stateMaloi;
+        listing.followed = action.payload.followed === true;
+      }
     },
   },
 });
@@ -81,6 +84,10 @@ interface SharedFilterSubset {
   accessibility: string;
   elevator: string;
   terra: boolean;
+  updFrom: number;
+  updTo: number;
+  buonoPlus: boolean;
+  id: string;
 }
 
 export function selectFilteredListings(state: {
@@ -89,7 +96,14 @@ export function selectFilteredListings(state: {
 }): MapListingDTO[] {
   const { allListings } = state.map;
   const f = state.sharedFilters;
+  const idTerm = f.id.trim();
   return allListings.filter((l) => {
+    // id is a targeted lookup: it narrows everything, including buono++ overrides
+    if (idTerm !== '' && !String(l.id).includes(idTerm)) return false;
+    // buono++ is a priority override: when the checkbox is on, a followed
+    // listing is always shown regardless of the other client-side filters
+    // (province/type stay applied server-side, scoping the fetch).
+    if (f.buonoPlus && l.followed === true) return true;
     if (f.stateMaloi !== '') {
       if (f.stateMaloi === 'empty') {
         if (l.stateMaloi != null) return false;
@@ -113,8 +127,33 @@ export function selectFilteredListings(state: {
       const abbr = l.floor?.abbreviation ?? '';
       if (!abbr.toLowerCase().includes('t')) return false;
     }
+    if (f.updFrom > 0 && l.updatedAt < f.updFrom) return false;
+    if (f.updTo > 0 && l.updatedAt > f.updTo) return false;
     return true;
   });
 }
+
+const DAY = 86400;
+
+/**
+ * Distinct days (unix seconds, day start, ascending) with at least one listing
+ * updated on that day, across the listings currently in redux, plus tomorrow's
+ * day-start pinned as the upper end. The slider is index-based over this array,
+ * so sparse/old outliers don't stretch the track. Tomorrow (rather than the
+ * newest updatedAt found) is always the max so "today" is never cut short —
+ * an update posted later today still falls inside the max-selected range.
+ */
+export const selectUpdatedAtDays = createSelector(
+  [selectAllListings],
+  (listings): number[] => {
+    const days = new Set<number>();
+    for (const l of listings) {
+      if (l.updatedAt) days.add(Math.floor(l.updatedAt / DAY) * DAY);
+    }
+    const todayStart = Math.floor(Date.now() / 1000 / DAY) * DAY;
+    days.add(todayStart + DAY);
+    return [...days].sort((a, b) => a - b);
+  }
+);
 
 export default mapSlice.reducer;
