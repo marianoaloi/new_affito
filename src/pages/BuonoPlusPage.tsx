@@ -3,7 +3,7 @@ import { useAppSelector } from '../app/hooks';
 import { useGetFollowedListingsQuery } from '../features/listings/listingsApi';
 import ListingDetailModal from '../components/listings/ListingDetailModal';
 import DescriptionModal from '../components/listings/DescriptionModal';
-import { contactLines, telHref } from '../utils/advertiser';
+import { advertiserGroup, contactLines, telHref, type AdvertiserGroup } from '../utils/advertiser';
 import { timeAgo } from '../utils/timeAgo';
 import type { FollowedListingDTO } from '../types';
 import {
@@ -11,6 +11,9 @@ import {
   PageTitle,
   PageSubtitle,
   HeaderRow,
+  HeaderActions,
+  GroupTh,
+  GroupCount,
   Star,
   TableWrap,
   Table,
@@ -80,6 +83,16 @@ function SortableTh({
     </Th>
   );
 }
+
+interface FollowedEntry {
+  listing: FollowedListingDTO;
+  note: string;
+}
+
+type EntryGroup = AdvertiserGroup & { entries: FollowedEntry[] };
+
+/** Number of table columns, for the group header's colSpan. */
+const COLUMN_COUNT = 6;
 
 interface RowProps {
   listing: FollowedListingDTO;
@@ -154,7 +167,9 @@ export default function BuonoPlusPage() {
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s?.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }));
 
-  const rows = useMemo(() => {
+  const [grouped, setGrouped] = useState(false);
+
+  const rows = useMemo<FollowedEntry[]>(() => {
     const out = (data ?? [])
       .filter((l) => {
         const d = decisions[l.id];
@@ -173,6 +188,30 @@ export default function BuonoPlusPage() {
     });
   }, [data, decisions, sort]);
 
+  // Groups keep the current sort: each lands where its first listing does, and
+  // its listings keep their relative order. Privati / senza contatti go last.
+  const groups = useMemo<EntryGroup[] | null>(() => {
+    if (!grouped) return null;
+    const byKey = new Map<string, EntryGroup>();
+    for (const entry of rows) {
+      const g = advertiserGroup(entry.listing.advertiser);
+      const group = byKey.get(g.key) ?? { ...g, entries: [] };
+      group.entries.push(entry);
+      byKey.set(g.key, group);
+    }
+    return [...byKey.values()].sort((a, b) => a.rank - b.rank);
+  }, [rows, grouped]);
+
+  const renderRow = ({ listing, note }: FollowedEntry) => (
+    <FollowedRow
+      key={listing.id}
+      listing={listing}
+      note={note}
+      onOpen={setOpenId}
+      onEditNote={(id, n) => setNoteEdit({ id, note: n })}
+    />
+  );
+
   return (
     <PageContent>
       <HeaderRow>
@@ -182,14 +221,24 @@ export default function BuonoPlusPage() {
           </PageTitle>
           <PageSubtitle>{rows.length} annunci seguiti</PageSubtitle>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-        >
-          Aggiorna
-        </button>
+        <HeaderActions>
+          <button
+            type="button"
+            className={`btn ${grouped ? 'btn-primary' : 'btn-secondary'}`}
+            aria-pressed={grouped}
+            onClick={() => setGrouped((g) => !g)}
+          >
+            Raggruppa per Agenzia / Agente
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            Aggiorna
+          </button>
+        </HeaderActions>
       </HeaderRow>
 
       {isError ? (
@@ -225,17 +274,23 @@ export default function BuonoPlusPage() {
                 <Th scope="col">Note</Th>
               </tr>
             </thead>
-            <tbody>
-              {rows.map(({ listing, note }) => (
-                <FollowedRow
-                  key={listing.id}
-                  listing={listing}
-                  note={note}
-                  onOpen={setOpenId}
-                  onEditNote={(id, n) => setNoteEdit({ id, note: n })}
-                />
-              ))}
-            </tbody>
+            {groups ? (
+              groups.map((g) => (
+                <tbody key={g.key}>
+                  <tr>
+                    <GroupTh scope="rowgroup" colSpan={COLUMN_COUNT}>
+                      {g.name}
+                      <GroupCount>
+                        {g.entries.length} {g.entries.length === 1 ? 'annuncio' : 'annunci'}
+                      </GroupCount>
+                    </GroupTh>
+                  </tr>
+                  {g.entries.map(renderRow)}
+                </tbody>
+              ))
+            ) : (
+              <tbody>{rows.map(renderRow)}</tbody>
+            )}
           </Table>
         </TableWrap>
       )}

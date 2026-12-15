@@ -1,7 +1,5 @@
-# Copy to terraform.tfvars (gitignored) and fill in.
-#   terraform -chdir=infra/oci init
-#   terraform -chdir=infra/oci apply
-#   scripts/deploy-oci.sh --secrets
+# scripts/deploy-oci.ps1 -Provision writes terraform.tfvars (gitignored) on the first run.
+# To write it by hand instead, copy this file to terraform.tfvars and fill it in.
 
 tenancy_ocid     = "ocid1.tenancy.oc1..xxxxxxxx"
 region           = "eu-milan-1"            # must be the tenancy HOME region

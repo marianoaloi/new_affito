@@ -50,3 +50,29 @@ export function contactLines(adv?: AdvertiserDTO | null): ContactLine[] {
   }
   return out;
 }
+
+export interface AdvertiserGroup {
+  key: string;
+  name: string;
+  /** Agencies / agents first, then private sellers, then listings without contacts. */
+  rank: 0 | 1 | 2;
+}
+
+const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Who a listing is grouped under in "Agenzia / Agente" view: its agency, or its
+ * agent when there is no agency. Private sellers rarely expose a name, so they
+ * share one "Privati" group.
+ */
+export function advertiserGroup(adv?: AdvertiserDTO | null): AdvertiserGroup {
+  if (adv?.agency) {
+    const name = adv.agency.name?.trim();
+    if (name) return { key: `agency:${normalize(name)}`, name, rank: 0 };
+    return { key: `agency-url:${adv.agency.url ?? ''}`, name: 'Agenzia senza nome', rank: 0 };
+  }
+  if (adv?.kind === 'private') return { key: 'private', name: 'Privati', rank: 1 };
+  const agent = adv?.agent?.name?.trim();
+  if (agent) return { key: `agent:${normalize(agent)}`, name: agent, rank: 0 };
+  return { key: 'none', name: 'Senza contatti', rank: 2 };
+}

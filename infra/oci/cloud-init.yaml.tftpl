@@ -64,7 +64,7 @@ write_files:
       User=affito
       Group=affito
       WorkingDirectory=/opt/affito/api
-      # api.env: functions/.env uploaded by scripts/deploy-oci.sh --secrets
+      # api.env: functions/.env uploaded by scripts/deploy-oci.ps1 -Secrets
       # oci.env: VM-specific values, loaded last so they win
       EnvironmentFile=-/etc/affito/api.env
       EnvironmentFile=/etc/affito/oci.env
@@ -92,7 +92,7 @@ write_files:
     permissions: "0644"
     content: |
       <!doctype html><html><head><meta charset="utf-8"><title>new_affito</title></head>
-      <body><p>OCI environment ready. Run scripts/deploy-oci.sh to publish the app.</p></body></html>
+      <body><p>OCI environment ready. Run scripts/deploy-oci.ps1 to publish the app.</p></body></html>
 
 runcmd:
   - [bash, -c, "id affito >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /opt/affito --shell /usr/sbin/nologin affito"]

@@ -18,6 +18,32 @@ export const HeaderRow = styled.div`
   margin-bottom: 22px;
 `;
 
+export const HeaderActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+`;
+
+/** Section header of one advertiser group, spanning the whole table. */
+export const GroupTh = styled.th`
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  color: #181b22;
+  background: #f7f9fb;
+  border-top: 1px solid #e7e7e2;
+  border-bottom: 1px solid #f0f0ec;
+`;
+
+export const GroupCount = styled.span`
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #7a808c;
+`;
+
 export const Star = styled.span`
   color: #3182ce;
 `;
